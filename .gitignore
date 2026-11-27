@@ -1,0 +1,33 @@
+# --- Never published: school data, local setup, private planning ---
+app/data/
+app/config.json
+app/deploy/client-files/
+app/deploy/server-log.txt
+app/silma/ref/*.wav
+phase0/
+voice_samples/
+dist/
+ARCHITECTURE.md
+SAMPLE_LESSON.md
+.claude/
+graphify-out/
+
+# --- Big downloads (the release zip has them; see CONTRIBUTING.md) ---
+app/tools/
+app/models/
+
+# --- Build output and caches ---
+app/server/englishlab/static/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
