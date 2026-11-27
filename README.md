@@ -1,8 +1,8 @@
-# English Lab
+# Spoken English for Madrasah
 
 **A free, offline spoken-English lab for schools and madrasas.**
 
-One computer acts as the server. Every other computer in the room opens English Lab in Chrome or Edge, with no installation on the student PCs. After the one-time setup the internet is never needed again, so it works in places with poor or no connection.
+One computer acts as the server. Every other computer in the room opens Spoken English for Madrasah in Chrome or Edge, with no installation on the student PCs. After the one-time setup the internet is never needed again, so it works in places with poor or no connection.
 
 Students listen to a sentence, record themselves saying it, and see straight away which words came through clearly. Teachers build the lessons, listen to recordings, leave comments and follow each student's progress.
 
@@ -42,12 +42,12 @@ You need:
 
 ### Steps
 
-1. Download **`EnglishLab-<version>.zip`** from the [Releases page](../../releases/latest).
+1. Download **`SpokenEnglishForMadrasah-<version>.zip`** from the [Releases page](../../releases/latest).
 2. Unzip it on the server PC, for example to `C:\EnglishLab`.
 3. Right-click `deploy\1-install-server.bat` and choose **Run as administrator**. Wait until it says it is finished.
 4. Open **`https://englishlab.local/`** on the server and create the admin account (a name and a 6-digit PIN).
 5. Copy the folder `deploy\client-files` to a USB stick. On each student PC, right-click `client-setup.bat`, choose **Run as administrator** and answer its two questions.
-6. Students open **English Lab** from their desktop.
+6. Students open **Spoken English for Madrasah** from their desktop.
 
 The full guide, with every screen and every setting, is in **[app/README.md](app/README.md)**. The formats for importing students and lessons are in **[import-templates/IMPORT_GUIDE.md](import-templates/IMPORT_GUIDE.md)**.
 
@@ -80,6 +80,6 @@ Contributions are welcome: lessons, translations of the help text, bug reports a
 
 ## Licence
 
-English Lab is free software under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). You may use it, share it and change it. If you change it and let others use your changed version, you must share your changes under the same licence.
+Spoken English for Madrasah is free software under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). You may use it, share it and change it. If you change it and let others use your changed version, you must share your changes under the same licence.
 
 Third-party parts keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md).

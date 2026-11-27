@@ -1,4 +1,4 @@
-/* English Lab — plain CSS that works in Chrome 109 (no nesting, no color-mix). */
+/* Spoken English for Madrasah — plain CSS that works in Chrome 109 (no nesting, no color-mix). */
 
 @font-face { font-family: "KhatalFaa"; src: url("../../../assets/fonts/KhatalFaa-Bold.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "JameelNoori"; src: url("../../../assets/fonts/JameelNooriNastaleeq-Regular.ttf") format("truetype"); font-display: swap; }
@@ -50,8 +50,8 @@ p { margin: 0 0 10px; }
   width: 220px; flex: none; background: var(--green); color: #fff;
   display: flex; flex-direction: column; padding: 14px 10px; position: sticky; top: 0; height: 100vh;
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 600; font-size: 18px; }
-.brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #fff; color: var(--green); display: grid; place-items: center; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 600; font-size: 18px; line-height: 1.25; }
+.brand-mark { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #fff; color: var(--green); display: grid; place-items: center; }
 .nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .nav a, .nav button {
   display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 8px; color: #dfeae4;

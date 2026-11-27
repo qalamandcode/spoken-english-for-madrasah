@@ -2,7 +2,7 @@
 
     python app/deploy/get_models.py
 
-The release zip already contains these files; this is only needed when you run English Lab
+The release zip already contains these files; this is only needed when you run Spoken English for Madrasah
 from a git checkout. About 270 MB. Files that are already there are skipped.
 
 - Whisper base.en (speech check), CTranslate2 build by Systran, MIT licence.

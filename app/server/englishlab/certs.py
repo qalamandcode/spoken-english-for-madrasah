@@ -50,8 +50,8 @@ def ensure_ca():
         return (x509.load_pem_x509_certificate(ca_crt.read_bytes()),
                 serialization.load_pem_private_key(ca_key.read_bytes(), None))
     key = _key()
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "English Lab Local CA"),
-                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, "English Lab")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Spoken English for Madrasah Local CA"),
+                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Spoken English for Madrasah")])
     now = dt.datetime.now(dt.timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())

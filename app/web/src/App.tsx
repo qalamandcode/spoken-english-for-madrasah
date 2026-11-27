@@ -77,7 +77,7 @@ export default function App() {
   if (me === undefined)
     return (
       <div style={{ padding: 40 }}>
-        <Spinner label="Opening English Lab…" />
+        <Spinner label="Opening Spoken English for Madrasah…" />
       </div>
     );
   return (
@@ -103,7 +103,7 @@ export function Frame(p: { nav: NavItem[]; route: string[]; children: React.Reac
           <span className="brand-mark">
             <Icon name="mic" size={20} />
           </span>
-          English Lab
+          Spoken English for Madrasah
         </div>
         <nav className="nav" aria-label="Main">
           {p.nav.map((n) => {

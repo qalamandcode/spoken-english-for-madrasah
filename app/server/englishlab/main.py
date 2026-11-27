@@ -24,7 +24,7 @@ def create_app(load_models: bool = True) -> FastAPI:
         reports.stop_background()
         engine.stop()
 
-    app = FastAPI(title="English Lab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Spoken English for Madrasah", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     for r in (auth.router, students.router, lessons.router, recordings.router, feedback.router,
               activity.router, reports.router, video.router, admin.router, imports.router):
         app.include_router(r)

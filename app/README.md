@@ -1,4 +1,4 @@
-# English Lab: setup and user guide
+# Spoken English for Madrasah: setup and user guide
 
 The offline spoken-English app for a school or madrasa computer lab. One **server PC** holds everything; the lab PCs open it in Chrome or Edge. The internet is never used after the server is set up.
 
@@ -10,7 +10,7 @@ This guide covers installing and using the app. To work on the code, see `../CON
 
 You need: the server PC (Windows 10 or 11, 8 GB RAM), administrator rights, and the internet **once**, for about 10 minutes.
 
-1. Download `EnglishLab-<version>.zip` from the project's Releases page and unzip it on the server, for example to `C:\EnglishLab`.
+1. Download `SpokenEnglishForMadrasah-<version>.zip` from the project's Releases page and unzip it on the server, for example to `C:\EnglishLab`.
    - Keep the folder name and path short, with no special characters.
 2. Right-click `deploy\1-install-server.bat` and choose **Run as administrator**. It does these steps:
    - installs Python and the libraries inside the folder (this is the only step that needs the internet);
@@ -45,8 +45,8 @@ If your router already uses `192.168.50.x`, pick another range for the cable pla
    - trusts the lab certificate;
    - points the name `englishlab.local` to the server;
    - allows the microphone and camera for the app in Chrome and Edge;
-   - puts an **English Lab** shortcut on the desktop.
-4. Close every browser window, then open **English Lab** from the desktop.
+   - puts an **Spoken English for Madrasah** shortcut on the desktop.
+4. Close every browser window, then open **Spoken English for Madrasah** from the desktop.
 
 The student PC needs Chrome or Edge, version 109 or later. Windows 7's last version, 109, works.
 
@@ -98,7 +98,7 @@ SILMA copies the voice in `silma\ref\george.wav`, a 5–10 second sample; `silma
 
 ## 5. Status: what has been tested
 
-English Lab is new. Before you rely on it for a whole school, try it with one class.
+Spoken English for Madrasah is new. Before you rely on it for a whole school, try it with one class.
 
 **Tested on the development PC:**
 - 23 automatic server tests: logins, PIN lockout, idle logout, CSV and lesson import, lesson versions, recordings and highlights, feedback, reports and Excel, the video review, the disk-full block, backup and restore, and students not seeing each other's data.

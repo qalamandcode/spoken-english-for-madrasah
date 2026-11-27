@@ -1,5 +1,5 @@
 @echo off
-rem English Lab - run ONCE on each STUDENT PC (Windows 7, 10 or 11).
+rem Spoken English for Madrasah - run ONCE on each STUDENT PC (Windows 7, 10 or 11).
 rem Keep this file together with rootCA.cer and server-ip.txt (from the server's deploy\client-files folder).
 rem Right-click and choose "Run as administrator".
 setlocal EnableDelayedExpansion
@@ -19,7 +19,7 @@ if not exist rootCA.cer (
 set "SERVER="
 if exist server-ip.txt set /p SERVER=<server-ip.txt
 echo.
-echo ===== English Lab: student PC setup =====
+echo ===== Spoken English for Madrasah: student PC setup =====
 echo.
 echo Server address found: %SERVER%
 set /p "ANS=Press Enter to use it, or type the server's address: "
@@ -74,7 +74,7 @@ for %%k in ("HKLM\SOFTWARE\Policies\Google\Chrome" "HKLM\SOFTWARE\Policies\Micro
 )
 echo ok
 
-echo [4/4] Desktop shortcut "English Lab"...
+echo [4/4] Desktop shortcut "Spoken English for Madrasah"...
 set "BROWSER="
 for %%b in ("%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe") do (
   if not defined BROWSER if exist %%b set "BROWSER=%%~b"
@@ -84,7 +84,7 @@ if not defined BROWSER (
 ) else (
   set "VBS=%TEMP%\el_shortcut.vbs"
   > "!VBS!" echo Set s = CreateObject("WScript.Shell"^)
-  >>"!VBS!" echo Set l = s.CreateShortcut(s.ExpandEnvironmentStrings("%%PUBLIC%%"^) ^& "\Desktop\English Lab.lnk"^)
+  >>"!VBS!" echo Set l = s.CreateShortcut(s.ExpandEnvironmentStrings("%%PUBLIC%%"^) ^& "\Desktop\Spoken English for Madrasah.lnk"^)
   >>"!VBS!" echo l.TargetPath = "!BROWSER!"
   >>"!VBS!" echo l.Arguments = "--app=https://englishlab.local/"
   >>"!VBS!" echo l.IconLocation = "!BROWSER!,0"
@@ -96,6 +96,6 @@ if not defined BROWSER (
 
 echo.
 echo ===== DONE =====
-echo Close ALL Chrome/Edge windows, then double-click "English Lab" on the desktop.
+echo Close ALL Chrome/Edge windows, then double-click "Spoken English for Madrasah" on the desktop.
 echo It opens https://englishlab.local/ with no security warning.
 pause

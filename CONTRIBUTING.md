@@ -1,4 +1,4 @@
-# Contributing to English Lab
+# Contributing to Spoken English for Madrasah
 
 Thank you for helping. Lessons, translations of the help text, bug reports and code are all welcome.
 
@@ -57,7 +57,7 @@ Set `REAL_MODELS=1` first to also run the test that uses the real Whisper and Ko
 python app\deploy\make_package.py
 ```
 
-It writes `dist\EnglishLab\` and `dist\EnglishLab-<version>.zip`. The zip holds no school data, no certificates and no settings: every install starts empty and makes its own.
+It writes `dist\EnglishLab\` and `dist\SpokenEnglishForMadrasah-<version>.zip`. The zip holds no school data, no certificates and no settings: every install starts empty and makes its own.
 
 ## Principles
 

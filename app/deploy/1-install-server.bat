@@ -1,5 +1,5 @@
 @echo off
-rem English Lab - one-time setup on the SERVER PC.
+rem Spoken English for Madrasah - one-time setup on the SERVER PC.
 rem Right-click this file and choose "Run as administrator".
 rem Needs the internet ONCE (to install Python and its libraries). After that, never.
 setlocal

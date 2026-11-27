@@ -14,7 +14,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span className="brand-mark" style={{ width: 44, height: 44 }}>
             <Icon name="mic" size={26} />
           </span>
-          <strong style={{ fontSize: 20 }}>English Lab</strong>
+          <strong style={{ fontSize: 20 }}>Spoken English for Madrasah</strong>
         </div>
         <div>
           <h1>Listen. Repeat. Speak with confidence.</h1>

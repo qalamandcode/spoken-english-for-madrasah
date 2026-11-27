@@ -5,7 +5,7 @@ Run on the development PC after `npm run build` in app/web:
 
 Contents: server code with the built frontend, models (Whisper base.en, Kokoro), the SILMA
 worker files, uv.exe, the deploy scripts, the guide, the licence and the fonts. Also writes
-dist/EnglishLab-<version>.zip for the Releases page.
+dist/SpokenEnglishForMadrasah-<version>.zip for the Releases page.
 Not included: data, config.json, certificates, server logs, the SILMA reference voice,
 .venv and caches. Every install starts empty and makes its own.
 """
@@ -71,7 +71,7 @@ def main() -> int:
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     print(f"Package ready: {OUT}  ({size / 1e6:.0f} MB)")
     version = re.search(r'^version = "([^"]+)"', (APP / "server" / "pyproject.toml").read_text(), re.M).group(1)
-    zip_path = shutil.make_archive(str(OUT.parent / f"EnglishLab-{version}"), "zip", OUT.parent, OUT.name)
+    zip_path = shutil.make_archive(str(OUT.parent / f"SpokenEnglishForMadrasah-{version}"), "zip", OUT.parent, OUT.name)
     print(f"Zip ready: {zip_path}  ({Path(zip_path).stat().st_size / 1e6:.0f} MB)")
     print("Copy this whole folder to the server PC (for example to C:\\EnglishLab), then run")
     print("deploy\\1-install-server.bat as administrator.")

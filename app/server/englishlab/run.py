@@ -29,7 +29,7 @@ def main() -> None:
     ips = certs.make_server_cert()
     port = a.port or cfg.https_port
     p = "" if port == 443 else f":{port}"
-    print("\n=== English Lab server is running ===")
+    print("\n=== Spoken English for Madrasah server is running ===")
     for ip in ips:
         if ip != "127.0.0.1":
             print(f"  Students open:  https://{ip}{p}/        Setup page: http://{ip}:{cfg.http_port}/setup")

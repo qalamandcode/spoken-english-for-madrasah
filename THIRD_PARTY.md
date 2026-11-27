@@ -1,6 +1,6 @@
 # Third-party parts
 
-English Lab's own code is under the AGPL-3.0 (see [LICENSE](LICENSE)). It uses the work of others, which keeps its own licence.
+Spoken English for Madrasah's own code is under the AGPL-3.0 (see [LICENSE](LICENSE)). It uses the work of others, which keeps its own licence.
 
 ## Models (in the release zip)
 
