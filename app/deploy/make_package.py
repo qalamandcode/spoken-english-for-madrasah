@@ -20,7 +20,7 @@ APP = Path(__file__).resolve().parent.parent
 ROOT = APP.parent
 OUT = ROOT / "dist" / "EnglishLab"
 SKIP_DIRS = {".venv", "__pycache__", ".pytest_cache", "data", "client-files", "node_modules", "tests", ".cache"}
-SKIP_FILES = {"server-log.txt", "config.json", "george.wav"}
+SKIP_FILES = {"server-log.txt", "george.wav"}
 SKIP_SUFFIXES = {".pem", ".key", ".cer", ".crt", ".pyc", ".log", ".db", ".db-wal", ".db-shm"}
 
 

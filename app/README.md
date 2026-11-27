@@ -107,9 +107,12 @@ Spoken English for Madrasah is new. Before you rely on it for a whole school, tr
 - A teacher's own MP3 lesson, the Arabic voice (with the internet blocked), and reports with 500 students and 30,000 recordings (under 0.2 s each).
 - Every student, teacher and admin screen, in the browser.
 
-**Not tested yet:**
+**Not tested yet in a real lab:**
 - Real microphones and webcams on many student PCs at once.
 - Windows 7 student PCs.
+- The install scripts run as administrator on a brand-new server, and the start-up task that starts the server with the PC.
+- Running a full day with the internet cable unplugged.
+- The Arabic voice on a lab server.
 - How sure the speech check should be for your students. The admin can change it in **Settings**.
 
 Please report problems on the project's Issues page.
