@@ -9,6 +9,7 @@ voice_samples/
 dist/
 ARCHITECTURE.md
 SAMPLE_LESSON.md
+CLAUDE.md
 .claude/
 graphify-out/
 
