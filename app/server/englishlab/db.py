@@ -93,7 +93,7 @@ DEFAULT_SETTINGS = {
     "asr_model": "base.en",
     "asr_workers": "2",
     "low_practice_minutes_per_week": "30",
-    "prob_ok": "0.60",
+    "prob_ok": "0.45",
     "tts_speed": "0.9",
     "silma_enabled": "0",
 }
@@ -359,6 +359,15 @@ CREATE VIEW v_student_totals AS
     """
 ALTER TABLE lesson_version ADD COLUMN also_tts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE student ADD COLUMN teacher_audio INTEGER NOT NULL DEFAULT 1;
+""",
+    # 4: gentler "not clear" threshold for non-British accents (a changed setting is kept)
+    """
+UPDATE setting SET value = '0.45' WHERE key = 'prob_ok' AND value = '0.60';
+""",
+    # 5: students can no longer delete recordings (an edited help text is kept)
+    """
+UPDATE help_text SET text = 'All your recordings. Play them, compare two, or export.'
+ WHERE key = 'recordings' AND lang = 'en' AND text = 'All your recordings. Play, compare two, export, or delete (your teacher can bring it back).';
 """,
 ]
 

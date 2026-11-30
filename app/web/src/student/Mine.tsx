@@ -3,7 +3,7 @@ import { api, mins, uuid, when } from "../api";
 import { player, Recorder, micErrorText, uploadRecording } from "../audio";
 import { go, Help, useMe } from "../App";
 import { Icon } from "../icons";
-import { Banner, Button, Confirm, Field, Loading, Stat, useAction, useLoad, useToast } from "../ui";
+import { Banner, Button, Field, Loading, Stat, useAction, useLoad, useToast } from "../ui";
 
 type Rec = {
   id: number;
@@ -29,9 +29,7 @@ export function MyRecordings() {
   const s = useLoad(() => api.get<Rec[]>("/api/my/recordings"));
   const [sel, setSel] = useState<number[]>([]);
   const [playing, setPlaying] = useState<number | null>(null);
-  const [del, setDel] = useState<Rec | null>(null);
   const [lesson, setLesson] = useState<string>("");
-  const toast = useToast();
   const a = useAction();
   const play = (r: Rec, after?: () => void) => {
     if (!r.audio) return;
@@ -106,7 +104,6 @@ export function MyRecordings() {
                             ) : (
                               <Button size="small" icon="play" onClick={() => play(r)}>Play</Button>
                             )}
-                            <Button size="small" kind="danger" icon="trash" aria-label="Delete" onClick={() => setDel(r)} />
                           </div>
                         </td>
                       </tr>
@@ -120,22 +117,6 @@ export function MyRecordings() {
           );
         }}
       </Loading>
-      {del && (
-        <Confirm
-          title="Delete this recording?"
-          message={<p>It moves to the archive. Your teacher can bring it back if you change your mind.</p>}
-          yes="Delete"
-          danger
-          onNo={() => setDel(null)}
-          onYes={async () => {
-            await api.post(`/api/my/recordings/${del.id}/archive`);
-            setDel(null);
-            setSel((x) => x.filter((y) => y !== del.id));
-            toast("Recording deleted");
-            s.reload();
-          }}
-        />
-      )}
     </>
   );
 }

@@ -12,6 +12,7 @@ You need: the server PC (Windows 10 or 11, 8 GB RAM), administrator rights, and 
 
 1. Download `SpokenEnglishForMadrasah-<version>.zip` from the project's Releases page and unzip it on the server, for example to `C:\EnglishLab`.
    - Keep the folder name and path short, with no special characters.
+   - A school's own package (`...-with-lessons.zip`) also carries its lessons. A new install adds them; students and teachers are added in the app.
 2. Right-click `deploy\1-install-server.bat` and choose **Run as administrator**. It does these steps:
    - installs Python and the libraries inside the folder (this is the only step that needs the internet);
    - creates the data folder: `D:\EnglishLab` if the PC has a D: drive, otherwise `EnglishLab\data`;
@@ -63,6 +64,7 @@ The student PC needs Chrome or Edge, version 109 or later. Windows 7's last vers
   6. Publish.
 
   Editing a published lesson makes a new version. Students keep the old version until you publish.
+  - **Archive** hides a lesson from students. Only the admin can **delete** one, and only if no student has used it. A category can be deleted when it has no lessons.
 - **Recordings to review:** listen, see the same highlights the student saw, write a comment, and tick "practise again".
 - **Reports:** all students, low practice, activity ranking, per lesson and trends. Each report has **Export to Excel**. Every student also has `Students\<ID>\Activity\Activity.xlsx`, which is made again after each session.
 - **Backup:** choose a USB drive and press **Back up now**. The app asks before updating an old backup. Backups are never made automatically.
@@ -101,7 +103,7 @@ SILMA copies the voice in `silma\ref\george.wav`, a 5–10 second sample; `silma
 Spoken English for Madrasah is new. Before you rely on it for a whole school, try it with one class.
 
 **Tested on the development PC:**
-- 23 automatic server tests: logins, PIN lockout, idle logout, CSV and lesson import, lesson versions, recordings and highlights, feedback, reports and Excel, the video review, the disk-full block, backup and restore, and students not seeing each other's data.
+- 26 automatic server tests: the lessons packed with the install, logins, PIN lockout, idle logout, CSV and lesson import, lesson versions, recordings and highlights, feedback, reports and Excel, the video review, the disk-full block, backup and restore, and students not seeing each other's data.
 - The real speech and voice models: George's voice made a lesson, word timings were made, and a recording was checked in about 1 second.
 - The release package installed its own Python, passed the setup check and ran over HTTPS.
 - A teacher's own MP3 lesson, the Arabic voice (with the internet blocked), and reports with 500 students and 30,000 recordings (under 0.2 s each).

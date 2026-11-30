@@ -1,0 +1,29 @@
+.datefield { position: relative; }
+.date-row { display: flex; gap: 8px; }
+.date-row input[type=text] { flex: 1; min-width: 0; min-height: 60px; font-size: 24px; letter-spacing: 1px; }
+.date-open { flex: none; width: 60px; display: grid; place-items: center; background: var(--green); color: #fff; border: 0; border-radius: 9px; cursor: pointer; }
+.date-open:hover { background: var(--green-2); }
+.date-note { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.date-note.bad { color: var(--red); font-weight: 600; }
+.calendar { position: absolute; right: 0; top: 66px; z-index: 20; width: 340px; max-width: 100%; padding: 12px; background: #fff;
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(27, 36, 32, .18); animation: cal-in .12s ease-out; }
+.calendar.up { top: auto; bottom: calc(100% + 6px); }
+@keyframes cal-in { from { opacity: 0; transform: translateY(-4px); } }
+.cal-head { display: flex; gap: 6px; margin-bottom: 8px; }
+.cal-head select { flex: 1; min-width: 0; min-height: 44px; padding: 4px 8px; }
+.cal-head select[aria-label="Month"] { flex: 1.4; }
+.cal-head button { flex: none; width: 44px; min-height: 44px; font-size: 24px; border: 1px solid var(--line); background: #fff; border-radius: 9px; cursor: pointer; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
+.cal-grid span { font-size: 13px; color: var(--ink-2); padding: 4px 0; }
+.cal-grid button { min-height: 40px; border: 0; background: none; border-radius: 8px; cursor: pointer; }
+.cal-grid button:hover, .cal-head button:hover { background: var(--green-soft); }
+.cal-grid button.on { background: var(--green); color: #fff; font-weight: 700; }
+.cal-grid button:disabled { opacity: .35; cursor: default; }
+.datefield.compact .date-row input[type=text] { min-height: 44px; font-size: inherit; letter-spacing: 0; }
+.datefield.compact .date-open { width: 44px; }
+.datefield.compact .calendar { left: 0; right: auto; top: 50px; width: 320px; max-width: none; font-weight: 400; }
+.datefield.compact .calendar.up { top: auto; bottom: calc(100% + 6px); }
+.datefield.compact .date-note { font-size: 13px; font-weight: 400; }
+.datefield.compact .date-note.bad { font-weight: 600; }
+.date-cell { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .calendar { animation: none; } }

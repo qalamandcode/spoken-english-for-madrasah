@@ -163,8 +163,10 @@ def test_tts_lesson_practice_feedback_reports(app_client):
     c.post(f"/api/my/feedback/{rid}/seen")
     c.post(f"/api/my/feedback/{rid}/reply", json={"body": "I will try again."})
     assert c.get("/api/my/feedback/unread").json()["unread"] == 0
-    # student "delete" -> archive; teacher restores
-    c.post(f"/api/my/recordings/{rid}/archive")
+    # students cannot delete; a recording archived by an older version can still be restored
+    assert c.post(f"/api/my/recordings/{rid}/archive").status_code in (404, 405)
+    assert len(c.get("/api/my/recordings", params={"sentence_id": s0["id"]}).json()) == 2
+    db.run("UPDATE recording SET archived_at = :n WHERE id = :i", n=db.now(), i=rid)
     assert len(c.get("/api/my/recordings", params={"sentence_id": s0["id"]}).json()) == 1
     login_staff(c, admin)
     assert c.get("/api/staff/review", params={"show": "new_reply"}).json()

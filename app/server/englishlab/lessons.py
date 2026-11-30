@@ -464,6 +464,59 @@ def unarchive(lid: int, w: Who = Depends(security.staff)):
     return {"ok": True}
 
 
+# ---------------- permanent delete (admin) ----------------
+# Only for lessons no student has touched and for empty categories. Anything with student
+# activity is archived instead, so recordings and report totals never disappear.
+
+@router.delete("/api/admin/lessons/{lid}")
+def delete_lesson(lid: int, w: Who = Depends(security.admin)):
+    vids = "SELECT id FROM lesson_version WHERE lesson_id = :l"
+    sids = f"SELECT id FROM sentence WHERE version_id IN ({vids})"
+    words = f"SELECT id FROM vocabulary WHERE version_id IN ({vids})"
+    jobs = (f"((kind IN ('tts_kokoro','tts_silma','mp3_timings') AND target_id IN ({sids})) "
+            f"OR (kind = 'vocab_audio' AND target_id IN ({words})))")
+    with db.tx() as c:
+        if not db.scalar("SELECT 1 FROM lesson WHERE id = :l", c, l=lid):
+            raise HTTPException(404, "Lesson not found.")
+        used = db.scalar(f"""SELECT EXISTS(SELECT 1 FROM recording WHERE version_id IN ({vids}) OR sentence_id IN ({sids}))
+              OR EXISTS(SELECT 1 FROM playback WHERE version_id IN ({vids}) OR sentence_id IN ({sids}))
+              OR EXISTS(SELECT 1 FROM lesson_session WHERE version_id IN ({vids}))
+              OR EXISTS(SELECT 1 FROM video_review WHERE version_id IN ({vids}))
+              OR EXISTS(SELECT 1 FROM event WHERE student_id IS NOT NULL AND version_id IN ({vids}))""", c, l=lid)
+        if used:
+            raise HTTPException(409, "Students have used this lesson, so it cannot be deleted. Archive it instead.")
+        if db.scalar(f"SELECT 1 FROM job WHERE status = 'running' AND {jobs}", c, l=lid):
+            raise HTTPException(409, "Audio for this lesson is being made now. Try again in a few minutes.")
+        db.run(f"DELETE FROM job WHERE {jobs}", c, l=lid)
+        db.run(f"UPDATE event SET version_id = NULL WHERE version_id IN ({vids})", c, l=lid)
+        db.run(f"DELETE FROM sentence_audio WHERE sentence_id IN ({sids})", c, l=lid)
+        db.run(f"DELETE FROM sentence WHERE version_id IN ({vids})", c, l=lid)
+        db.run(f"DELETE FROM vocabulary WHERE version_id IN ({vids})", c, l=lid)
+        db.run("DELETE FROM lesson_version WHERE lesson_id = :l", c, l=lid)
+        # the id may be given to the next new lesson, so nothing may still point at it
+        db.run("DELETE FROM lesson_autosave WHERE lesson_key = :k", c, k=str(lid))
+        db.run("UPDATE lesson SET duplicated_from = NULL WHERE duplicated_from = :l", c, l=lid)
+        db.run("DELETE FROM lesson WHERE id = :l", c, l=lid)
+    shutil.rmtree(files.root() / "Content" / f"Lesson_{lid:06d}", ignore_errors=True)
+    security.log_action(w.id, "lesson_delete", str(lid))
+    return {"ok": True}
+
+
+@router.delete("/api/admin/categories/{cid}")
+def delete_category(cid: int, w: Who = Depends(security.admin)):
+    with db.tx() as c:
+        name = db.scalar("SELECT name FROM category WHERE id = :i", c, i=cid)
+        if name is None:
+            raise HTTPException(404, "Category not found.")
+        n = db.scalar("SELECT COUNT(*) FROM lesson WHERE category_id = :i", c, i=cid)
+        if n:
+            raise HTTPException(409, f"This category still has {n} lesson(s), counting archived ones. "
+                                     "Delete them or move them to another category first.")
+        db.run("DELETE FROM category WHERE id = :i", c, i=cid)
+    security.log_action(w.id, "category_delete", name)
+    return {"ok": True}
+
+
 class MoveIn(BaseModel):
     ord: int
 

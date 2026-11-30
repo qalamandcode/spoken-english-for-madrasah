@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api, mins, when } from "../api";
 import { go } from "../App";
+import { DateField } from "../DateField";
 import { Banner, Button, Field, Loading, Modal, Stat, useAction, useLoad, useToast } from "../ui";
 
 const LANGS: [string, string][] = [["en", "English"], ["ur", "Urdu"], ["ta", "Tamil"], ["te", "Telugu"], ["kn", "Kannada"], ["bn", "Bengali"], ["hi", "Hindi"]];
@@ -109,9 +110,10 @@ function StudentForm({ s, onClose, onSaved }: { s: Student | null; onClose: () =
           <input type="text" value={f.full_name} onChange={set("full_name")} required />
         </Field>
         <div className="grid2">
-          <Field label="Date of birth">
-            <input type="date" value={f.dob} onChange={set("dob")} required />
-          </Field>
+          <div className="date-cell">
+            <span>Date of birth</span>
+            <DateField label="Date of birth" value={f.dob} onChange={(dob) => setF((old) => ({ ...old, dob }))} required compact />
+          </div>
           <Field label="Father's name" hint="Needed only if two students share a name and birthday.">
             <input type="text" value={f.father_name} onChange={set("father_name")} />
           </Field>

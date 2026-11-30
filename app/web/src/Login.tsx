@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api";
 import { Help } from "./App";
+import { DateField } from "./DateField";
 import { Icon } from "./icons";
 import { Banner, Button, Field, useAction } from "./ui";
-
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -54,20 +53,16 @@ function StudentLogin({ onDone }: { onDone: () => void }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [pick, setPick] = useState<Hit | null>(null);
-  const [d, setD] = useState("");
-  const [m, setM] = useState("");
-  const [y, setY] = useState("");
+  const [dob, setDob] = useState("");
   const a = useAction();
   useEffect(() => {
     if (q.trim().length < 2) return setHits([]);
     const t = setTimeout(() => api.get<Hit[]>("/api/login/students", { q }).then(setHits).catch(() => setHits([])), 200);
     return () => clearTimeout(t);
   }, [q]);
-  const year = new Date().getFullYear();
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pick || !d || !m || !y) return;
-    const dob = `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    if (!pick || !dob) return;
     a.run(() => api.post("/api/login/student", { id: pick.id, dob })).then((r) => r && onDone());
   };
   if (!pick)
@@ -99,38 +94,13 @@ function StudentLogin({ onDone }: { onDone: () => void }) {
         {pick.father_name ? `, son of ${pick.father_name}` : ""}.
       </Banner>
       <h2>Your date of birth</h2>
-      <div className="dob">
-        <select aria-label="Day" value={d} onChange={(e) => setD(e.target.value)} required>
-          <option value="">Day</option>
-          {Array.from({ length: 31 }, (_, i) => (
-            <option key={i} value={String(i + 1)}>
-              {i + 1}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Month" value={m} onChange={(e) => setM(e.target.value)} required>
-          <option value="">Month</option>
-          {MONTHS.map((n, i) => (
-            <option key={n} value={String(i + 1)}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Year" value={y} onChange={(e) => setY(e.target.value)} required>
-          <option value="">Year</option>
-          {Array.from({ length: 31 }, (_, i) => year - 10 - i).map((v) => (
-            <option key={v} value={String(v)}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </div>
+      <DateField label="Your date of birth" onChange={setDob} autoFocus />
       {a.error && <Banner kind="error">{a.error}</Banner>}
       <div className="row">
-        <Button type="button" icon="arrowleft" onClick={() => setPick(null)}>
+        <Button type="button" icon="arrowleft" onClick={() => { setPick(null); setDob(""); }}>
           Not me
         </Button>
-        <Button type="submit" kind="primary" size="big" className="grow" disabled={a.busy || !d || !m || !y}>
+        <Button type="submit" kind="primary" size="big" className="grow" disabled={a.busy || !dob}>
           Start
         </Button>
       </div>

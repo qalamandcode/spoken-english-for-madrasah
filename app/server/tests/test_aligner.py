@@ -37,10 +37,10 @@ def test_missed_and_wrong_are_not_heard():
 
 
 def test_low_probability_unclear_and_threshold_setting():
-    heard = [{"word": "Please", "prob": .9}, {"word": "come", "prob": .5}, {"word": "with", "prob": .9},
+    heard = [{"word": "Please", "prob": .9}, {"word": "come", "prob": .4}, {"word": "with", "prob": .9},
              {"word": "me", "prob": .9}]
     assert ("come", "unclear") in st(check("Please come with me.", heard))
-    assert ("come", "clear") in st(check("Please come with me.", heard, prob_ok=0.4))
+    assert ("come", "clear") in st(check("Please come with me.", heard, prob_ok=0.35))
 
 
 def test_no_speech():

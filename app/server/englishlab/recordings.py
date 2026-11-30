@@ -1,5 +1,6 @@
 """Recordings: upload (idempotent by client UUID), speech-check results, the student's own
-recordings (play, compare, export, delete to archive), and staff restore / permanent delete.
+recordings (play, compare, export; students cannot delete), and staff restore / permanent delete
+of recordings archived by older versions.
 
 Nothing is ever overwritten: each attempt is a new file and a new row (SRS §15 criterion 7).
 """
@@ -22,6 +23,7 @@ from .security import Who
 router = APIRouter()
 PARTS = ("practice", "roleplay", "revise", "video", "mic_test")
 MAX_BYTES = 200 * 1024 * 1024
+ROUND_CAP_FACTOR = 5   # a whole role-play or revise round may run this many times the normal limit
 
 
 def disk_status() -> dict:
@@ -48,7 +50,7 @@ class RecordingMeta(BaseModel):
 
 
 def _attempt_no(student_id: int, m: RecordingMeta, conn) -> int:
-    """Saved recordings are numbered 1, 2, 3 … per sentence (or per video lesson).
+    """Saved recordings are numbered 1, 2, 3 … per sentence (or per lesson part: video, whole rounds).
     Cancelled and failed tries are kept for the counts but get number 0."""
     if m.outcome != "success":
         return 0
@@ -56,8 +58,8 @@ def _attempt_no(student_id: int, m: RecordingMeta, conn) -> int:
         n = db.scalar("SELECT MAX(attempt_no) FROM recording WHERE student_id=:s AND sentence_id=:x", conn,
                       s=student_id, x=m.sentence_id)
     else:
-        n = db.scalar("SELECT MAX(attempt_no) FROM recording WHERE student_id=:s AND IFNULL(version_id,0)=:v AND part=:p",
-                      conn, s=student_id, v=m.version_id or 0, p=m.part)
+        n = db.scalar("""SELECT MAX(attempt_no) FROM recording WHERE student_id=:s AND IFNULL(version_id,0)=:v AND part=:p
+                         AND sentence_id IS NULL""", conn, s=student_id, v=m.version_id or 0, p=m.part)
     return (n or 0) + 1
 
 
@@ -108,6 +110,8 @@ async def upload(meta: str = Form(...), file: UploadFile | None = None, w: Who =
     if m.outcome == "success" and len(data) < 200:
         m.outcome, m.fail_reason = "failed", "empty_file"
     cap = db.setting_int("max_recording_s") * 1000
+    if m.part in ("roleplay", "revise") and not m.sentence_id:
+        cap *= ROUND_CAP_FACTOR
     if m.kind == "audio":
         m.duration_ms = max(0, min(m.duration_ms, cap + 2000))
     stu = db.row("SELECT student_id FROM student WHERE id = :i", i=w.id)
@@ -202,25 +206,6 @@ def list_recordings(student_id: int, sentence_id: int | None = None, lesson_id: 
     for r in rs:
         r["audio"] = f"/api/media/recording/{r['id']}" if r["outcome"] == "success" else None
     return rs
-
-
-@router.post("/api/my/recordings/{rid}/archive")
-def archive_mine(rid: int, w: Who = Depends(security.student)):
-    """The student's 'Delete': the file moves to Archive and can be restored by a teacher."""
-    r = _owned(rid, w)
-    _archive(r)
-    return {"ok": True}
-
-
-def _archive(r: dict) -> None:
-    if r["archived_at"] or not r["path"]:
-        return
-    src = files.abs_path(r["path"])
-    code = db.scalar("SELECT student_id FROM student WHERE id = :i", i=r["student_id"])
-    dst = files.student_dir(code) / "Archive" / src.name
-    if src.exists():
-        shutil.move(str(src), str(dst))
-    db.run("UPDATE recording SET archived_at = :n, path = :p WHERE id = :i", n=db.now(), p=files.rel(dst), i=r["id"])
 
 
 class ExportIn(BaseModel):

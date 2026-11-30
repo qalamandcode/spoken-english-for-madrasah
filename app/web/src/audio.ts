@@ -120,6 +120,21 @@ export function track(url: string, body: unknown) {
 
 // ---------------- playback with highlighting ----------------
 
+/** Silence before audio and before "speak now", so the first word is never clipped. */
+export const LEAD_MS = 300;
+const wait = (ms: number) => new Promise<void>((res) => window.setTimeout(res, ms));
+
+// An open, silent AudioContext wakes the sound card before the clip starts.
+let wake: AudioContext | null = null;
+function wakeSpeakers() {
+  try {
+    if (!wake) wake = new AudioContext();
+    wake.resume().catch(() => {});
+  } catch {
+    /* the silent wait still applies */
+  }
+}
+
 export type PlayOpts = {
   url: string;
   startMs?: number | null;
@@ -138,6 +153,31 @@ class Player {
   lastT = 0;
   eventId = "";
   startedAt = "";
+  /** Stops audio that does not go through the <audio> element (Mix & hear). */
+  extraStop: (() => void) | null = null;
+  /** The second <audio> element, used only while the app's voice goes into a recording. */
+  private mixed: { el: HTMLAudioElement; node: MediaElementAudioSourceNode } | null = null;
+
+  /** Play through the speakers and also into `dest`. Returns the function that undoes it. */
+  routeInto(ctx: AudioContext, dest: AudioNode): () => void {
+    if (!this.mixed) {
+      const el = new Audio();
+      const node = ctx.createMediaElementSource(el);
+      node.connect(ctx.destination);
+      this.mixed = { el, node };
+    }
+    const { el, node } = this.mixed;
+    this.stop(false);
+    const plain = this.el === el ? null : this.el;
+    this.el = el;
+    node.connect(dest);
+    return () => {
+      node.disconnect(dest);
+      if (!plain || this.el !== el) return;
+      this.stop(false);
+      this.el = plain;
+    };
+  }
 
   play(o: PlayOpts): Promise<void> {
     this.stop(false);
@@ -149,19 +189,26 @@ class Player {
     if (!el.src.endsWith(o.url)) el.src = o.url;
     el.preload = "auto";
     const start = (o.startMs || 0) / 1000;
-    const go = () => {
+    wakeSpeakers();
+    el.pause();
+    const go = async () => {
+      await wait(LEAD_MS);
+      if (this.cur !== o) return; // stopped or replaced during the lead-in
       el.currentTime = start;
       this.lastT = start;
-      return el.play();
+      await el.play();
+      if (this.cur === o) {
+        cancelAnimationFrame(this.raf);
+        this.tick();
+      }
     };
     el.onended = () => this.finish(true);
     el.onerror = () => this.finish(false);
     const p = el.readyState >= 1 ? go() : new Promise<void>((res, rej) => {
       el.onloadedmetadata = () => go().then(res, rej);
     });
-    this.tick();
     return p.catch((e) => {
-      this.finish(false);
+      if (this.cur === o) this.finish(false);
       throw e;
     });
   }
@@ -218,6 +265,9 @@ class Player {
   }
 
   stop(report = true) {
+    const x = this.extraStop;
+    this.extraStop = null;
+    x?.();
     if (this.cur) {
       if (report) this.finish(false);
       else {
@@ -232,6 +282,120 @@ class Player {
 }
 
 export const player = new Player();
+
+// ---------------- mix & hear: the lesson line and the student's recording together ----------------
+
+export type MixPart = { url: string; startMs?: number | null; endMs?: number | null; track: NonNullable<PlayOpts["track"]> };
+
+/** Where the speech starts (seconds), so the silence before it is skipped. */
+function onset(buf: AudioBuffer, from: number, to: number): number {
+  const x = buf.getChannelData(0);
+  const step = Math.round(buf.sampleRate * 0.02);
+  const levels: number[] = [];
+  for (let i = Math.round(from * buf.sampleRate); i + step <= Math.min(x.length, to * buf.sampleRate); i += step) {
+    let q = 0;
+    for (let j = i; j < i + step; j++) q += x[j] * x[j];
+    levels.push(Math.sqrt(q / step));
+  }
+  const max = levels.reduce((m, v) => Math.max(m, v), 0);
+  const first = levels.findIndex((v) => v > max * 0.15);
+  return Math.max(from, from + Math.max(0, first) * 0.02 - 0.05);
+}
+
+const decoded = new Map<string, AudioBuffer>();
+
+/** A lesson file is used again and again, so it is downloaded and decoded only once. */
+async function loadBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer> {
+  const hit = decoded.get(url);
+  if (hit) return hit;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("audio " + r.status);
+  const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+  if (decoded.size >= 8) decoded.delete(decoded.keys().next().value as string);
+  decoded.set(url, buf);
+  return buf;
+}
+
+/** The pause between the two voices in Mix & hear. */
+const MIX_GAP_S = 0.5;
+
+export async function playMix(lesson: MixPart, mine: MixPart, onEnd: () => void): Promise<void> {
+  player.stop();
+  wakeSpeakers();
+  const ctx = wake;
+  if (!ctx) throw new Error("This browser cannot mix audio.");
+  const parts = [lesson, mine];
+  const sources: AudioBufferSourceNode[] = [];
+  const lengths: number[] = [];
+  const starts: number[] = [];
+  const startedAt = new Date().toISOString();
+  let over = false;
+  const finish = (completed: boolean) => {
+    if (over) return;
+    over = true;
+    if (player.extraStop === cancel) player.extraStop = null;
+    sources.forEach((s) => {
+      s.onended = null;
+      try {
+        s.stop();
+      } catch {
+        /* never started */
+      }
+    });
+    if (lengths.length) {
+      parts.forEach((p, i) => {
+        const heard = Math.min(ctx.currentTime - starts[i], lengths[i]);
+        if (!(heard > 0)) return; // stopped before this part began
+        track("/api/activity/playback", {
+          event_uuid: uuid(),
+          started_at: startedAt,
+          played_ms: Math.round(heard * 1000),
+          completed: completed || heard >= lengths[i],
+          media_kind: "lesson",
+          ...p.track,
+        });
+      });
+    }
+    onEnd();
+  };
+  const cancel = () => finish(false);
+  player.extraStop = cancel;
+  try {
+    const bufs = await Promise.all(parts.map((p) => loadBuffer(ctx, p.url)));
+    await ctx.resume();
+    if (over) return;
+    let at = ctx.currentTime + LEAD_MS / 1000; // the lesson voice first, then the student's
+    let left = parts.length;
+    parts.forEach((p, i) => {
+      const buf = bufs[i];
+      const end = p.endMs != null ? p.endMs / 1000 : buf.duration;
+      const from = onset(buf, (p.startMs || 0) / 1000, end);
+      // The lesson voice is lowered a little; a quiet microphone is raised.
+      const gain = ctx.createGain();
+      let gainValue = 0.7;
+      if (i === 1) {
+        const peak = buf.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+        gainValue = Math.min(4, 0.8 / (peak || 1));
+      }
+      gain.gain.value = gainValue;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.onended = () => {
+        if (--left === 0) finish(true);
+      };
+      sources.push(src);
+      lengths[i] = Math.max(0, end - from);
+      starts[i] = at;
+      src.start(at, from, lengths[i]);
+      at += lengths[i] + MIX_GAP_S;
+    });
+  } catch (e) {
+    finish(false);
+    throw e;
+  }
+}
 
 // ---------------- recording ----------------
 
@@ -266,8 +430,28 @@ export class Recorder {
   capTimer = 0;
   done: ((r: RecResult | null) => void) | null = null;
   cancelled = false;
+  /** Disconnects the app's voice from this recording. */
+  unmix: (() => void) | null = null;
 
-  async start(opts: { video?: boolean; height?: number; capMs: number; onCap?: () => void; preview?: HTMLVideoElement | null }) {
+  /** One sound track holding the microphone and the app's voice; the microphone alone if mixing cannot run. */
+  private async withAppVoice(mic: MediaStream): Promise<MediaStream> {
+    wakeSpeakers();
+    const ctx = wake;
+    if (!ctx) return mic;
+    await Promise.race([ctx.resume().catch(() => {}), wait(1000)]);
+    if (ctx.state !== "running") return mic;
+    const dest = ctx.createMediaStreamDestination();
+    const source = ctx.createMediaStreamSource(mic);
+    source.connect(dest);
+    const undo = player.routeInto(ctx, dest);
+    this.unmix = () => {
+      undo();
+      source.disconnect();
+    };
+    return dest.stream;
+  }
+
+  async start(opts: { video?: boolean; height?: number; capMs: number; onCap?: () => void; preview?: HTMLVideoElement | null; appVoice?: boolean }) {
     const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true };
     const mid = micId();
     if (mid) audio.deviceId = { ideal: mid };
@@ -283,7 +467,8 @@ export class Recorder {
     const mime = opts.video
       ? ["video/webm;codecs=vp8,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m))
       : ["audio/webm;codecs=opus", "audio/webm"].find((m) => MediaRecorder.isTypeSupported(m));
-    this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime, videoBitsPerSecond: 350_000 } : undefined);
+    const input = opts.appVoice ? await this.withAppVoice(this.stream) : this.stream;
+    this.rec = new MediaRecorder(input, mime ? { mimeType: mime, videoBitsPerSecond: 350_000 } : undefined);
     this.chunks = [];
     this.cancelled = false;
     this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
@@ -291,6 +476,8 @@ export class Recorder {
       const ended = new Date().toISOString();
       const durationMs = Date.now() - this.t0;
       this.stream?.getTracks().forEach((t) => t.stop());
+      this.unmix?.();
+      this.unmix = null;
       if (opts.preview) opts.preview.srcObject = null;
       const blob = new Blob(this.chunks, { type: this.rec?.mimeType || "audio/webm" });
       this.done?.(this.cancelled ? null : { blob, durationMs, startedAt: this.startedAt, endedAt: ended });
@@ -301,7 +488,9 @@ export class Recorder {
     this.capTimer = window.setTimeout(() => {
       opts.onCap?.();
       this.stop();
-    }, opts.capMs);
+    }, opts.capMs + LEAD_MS);
+    // A microphone delivers silence for its first moment: only then tell the student to speak.
+    await wait(LEAD_MS);
   }
 
   elapsed() {

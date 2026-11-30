@@ -1,0 +1,14 @@
+/* Practice screen */
+.slist button { flex: none; } /* long lines were squashed and spilled out of their box */
+.slist button > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.sentence .w.tap:hover, .sentence .w.tap:focus-visible { box-shadow: inset 0 0 0 2px var(--lapis); }
+.tap-hint { margin: -8px 0 14px; font-size: 14px; color: var(--ink-2); }
+.controls .grow + button { margin-left: auto; } /* arrows stay together on the right */
+/* Scaled laptop screens: keep the list beside the card so Record stays in view */
+@media (min-width: 801px) and (max-width: 1100px) {
+  div.practice { grid-template-columns: 220px minmax(0, 1fr); gap: 12px; }
+  div.practice .slist { max-height: calc(100vh - 230px); }
+}
+/* Practice: Play, Record, Play mine and Mix & hear are a size smaller than other big buttons. */
+.practice:not(.rolep) .controls .btn.big { min-height: 48px; padding: 8px 16px; font-size: 16px; border-radius: 11px; }
+.practice:not(.rolep) .controls { gap: 8px; }

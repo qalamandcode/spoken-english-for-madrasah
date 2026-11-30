@@ -44,10 +44,11 @@ def main() -> int:
     print("    made for", ", ".join(ips), "+ englishlab.local")
 
     print("[b] Database...")
-    from . import db, seed
+    from . import db, lesson_pack, seed
     db.engine()
     seed.run()
-    print("    ok")
+    added = lesson_pack.load(config.APP_DIR / "lessons-pack")
+    print(f"    ok ({added} lessons added)" if added else "    ok")
 
     print("[c] Speech recognition (Whisper base.en)...")
     if not (cfg.models_dir / "whisper-base.en").exists():

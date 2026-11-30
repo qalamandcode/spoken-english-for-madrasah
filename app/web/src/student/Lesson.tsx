@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, uuid, when } from "../api";
-import { event, LessonActivity, micErrorText, player, Recorder, uploadRecording } from "../audio";
+import { event, LessonActivity, micErrorText, player, playMix, Recorder, uploadRecording } from "../audio";
 import { go, Help, useMe } from "../App";
 import { Icon } from "../icons";
 import { Banner, Button, Loading, Spinner, Tabs, useLoad, useToast } from "../ui";
 import { CheckWord, Sent, SentenceText, useSentencePlayer } from "./sentence";
+import "./lesson.css";
 
 export type LessonView = {
   lesson_id: number;
@@ -81,12 +82,12 @@ export function LessonPage({ id, preview }: { id: number; preview?: boolean }) {
                   </a>
                 )}
                 <h1>{L.title}</h1>
-                <div className="row small muted">
+                {preview && <div className="row small muted">
                   <span>{L.category}</span>
                   <span className="tag grey">{L.difficulty}</span>
                   {L.audio_source === "mp3" && L.accent && <span className="tag blue">{L.accent} accent</span>}
                   {L.audio_source === "none" && <span className="tag grey">Text only</span>}
-                </div>
+                </div>}
                 {L.description && <p style={{ marginTop: 6 }}>{L.description}</p>}
               </div>
               {L.voices && L.voices.length > 0 && (
@@ -179,26 +180,44 @@ function GuidePanel({ L }: { L: LessonView }) {
 
 // ---------------- recording hook ----------------
 
-type Attempt = { id: number; attempt_no: number; started_at: string; duration_ms: number; audio: string | null };
+type Attempt = { id: number; attempt_no: number; part: string; sentence_id: number | null; version_id: number; started_at: string; duration_ms: number; audio: string | null };
+
+/** How many practice recordings each line has. */
+function usePracticeCounts(L: LessonView, preview: boolean) {
+  const [counts, setCounts] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (preview) return;
+    api.get<Attempt[]>("/api/my/recordings", { lesson_id: L.lesson_id }).then((a) => {
+      const n: Record<number, number> = {};
+      const here = new Set(L.sentences.map((x) => x.id)); // older versions of the lesson have other lines
+      for (const x of a) if (x.part === "practice" && here.has(x.sentence_id!)) n[x.sentence_id!] = (n[x.sentence_id!] || 0) + 1;
+      setCounts((c) => ({ ...n, ...c })); // a count read for one line since then is newer
+    });
+  }, []);
+  return [counts, setCounts] as const;
+}
 
 export function useRecording(maxS: number) {
   const rec = useRef<Recorder | null>(null);
   const [on, setOn] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [err, setErr] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   useEffect(() => {
     if (!on) return;
     const t = setInterval(() => setElapsed(rec.current?.elapsed() || 0), 250);
     return () => clearInterval(t);
   }, [on]);
   useEffect(() => () => void rec.current?.cancel(), []);
-  const start = async (onCap: () => void) => {
+  const start = async (onCap: () => void, appVoice = false) => {
     setErr(null);
     player.stop();
     const r = new Recorder();
     rec.current = r;
+    setStarting(true);
     try {
-      await r.start({ capMs: maxS * 1000, onCap });
+      await r.start({ capMs: maxS * 1000, onCap, appVoice });
+      if (r.cancelled) return true; // cancelled during the lead-in
       setOn(true);
       setElapsed(0);
       return true;
@@ -206,6 +225,8 @@ export function useRecording(maxS: number) {
       const m = micErrorText(e);
       setErr(m.text);
       return m.reason;
+    } finally {
+      setStarting(false);
     }
   };
   const stop = async () => {
@@ -218,7 +239,7 @@ export function useRecording(maxS: number) {
     setOn(false);
   };
   const left = Math.max(0, maxS * 1000 - elapsed);
-  return { on, elapsed, left, err, start, stop, cancel };
+  return { on, starting, elapsed, left, err, start, stop, cancel };
 }
 
 function Countdown({ left, elapsed }: { left: number; elapsed: number }) {
@@ -240,22 +261,27 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
   const toast = useToast();
   const [check, setCheck] = useState<{ status: string; words?: CheckWord[]; no_speech?: boolean; ahead?: number } | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [sel, setSel] = useState<number[]>([]);
-  const [playingRec, setPlayingRec] = useState<number | null>(null);
+  const [playingRec, setPlayingRec] = useState<"mine" | "mix" | null>(null);
+  const [stale, setStale] = useState(false); // a new try is being made: "Play mine" must not play an older one
   const [uploadErr, setUploadErr] = useState<string | null>(null);
-  const [counts, setCounts] = useState<Record<number, number>>(() => Object.fromEntries(L.sentences.map((x) => [x.id, x.attempts || 0])));
+  const [counts, setCounts] = usePracticeCounts(L, preview);
   const pollRef = useRef(0);
+  const [heard, setHeard] = useState<Record<number, boolean>>({});
 
   const loadAttempts = () => {
     if (preview || !s) return;
     api.get<Attempt[]>("/api/my/recordings", { sentence_id: s.id }).then((a) => {
-      setAttempts(a);
-      setCounts((c) => ({ ...c, [s.id]: a.length }));
+      s.attempts = a.length; // recordings from any tab: the line need not be listened to again
+      const own = a.filter((x) => x.part === "practice");
+      setAttempts(own);
+      setStale(false);
+      setCounts((c) => ({ ...c, [s.id]: own.length }));
     });
   };
   useEffect(() => {
     setCheck(null);
-    setSel([]);
+    setAttempts([]);
+    setStale(false);
     setUploadErr(null);
     sp.stop();
     loadAttempts();
@@ -292,7 +318,11 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
       }
     } else {
       setCheck(null);
+      setUploadErr(null);
+      sp.stop();
+      setStale(true);
       const ok = await r.start(() => toast("The 3-minute limit was reached, so recording stopped."));
+      if (ok !== true) loadAttempts(); // no new try: show the earlier one again
       if (ok !== true && !preview) {
         uploadRecording({ client_uuid: uuid(), version_id: L.version_id, sentence_id: s.id, part: "practice", outcome: "failed", fail_reason: ok, duration_ms: 0 }, null).catch(() => {});
       }
@@ -300,40 +330,35 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
     }
   };
 
+  const latest = stale ? null : attempts.reduce<Attempt | null>((m, a) => (a.audio && (!m || a.attempt_no > m.attempt_no) ? a : m), null);
+  const mineTrack = (a: Attempt) => ({ version_id: L.version_id, sentence_id: s.id, media_kind: "own_recording", recording_id: a.id });
   const playMine = (a: Attempt) => {
-    if (!a.audio) return;
-    setPlayingRec(a.id);
-    player.play({ url: a.audio, onEnd: () => setPlayingRec(null), track: { version_id: L.version_id, sentence_id: s.id, part: "practice", media_kind: "own_recording", recording_id: a.id } }).catch(() => setPlayingRec(null));
+    sp.stop();
+    setPlayingRec("mine");
+    player.play({ url: a.audio!, onEnd: () => setPlayingRec(null), track: { ...mineTrack(a), part: "practice" } }).catch(() => setPlayingRec(null));
   };
-  const compare = () => {
-    const [a, b] = sel.map((id) => attempts.find((x) => x.id === id)!).sort((x, y) => x.attempt_no - y.attempt_no);
-    setPlayingRec(a.id);
-    player.play({
-      url: a.audio!,
-      track: { version_id: L.version_id, sentence_id: s.id, part: "compare", media_kind: "own_recording", recording_id: a.id },
-      onEnd: () => {
-        setPlayingRec(b.id);
-        player.play({ url: b.audio!, onEnd: () => setPlayingRec(null), track: { version_id: L.version_id, sentence_id: s.id, part: "compare", media_kind: "own_recording", recording_id: b.id } }).catch(() => setPlayingRec(null));
-      },
-    }).catch(() => setPlayingRec(null));
+  const mix = (a: Attempt) => {
+    sp.stop();
+    activity?.busy();
+    setPlayingRec("mix");
+    playMix(
+      { url: s.audio!, startMs: s.start_ms, endMs: s.end_ms, track: { version_id: L.version_id, sentence_id: s.id, part: "mix" } },
+      { url: a.audio!, track: { ...mineTrack(a), part: "mix" } },
+      () => setPlayingRec(null),
+    ).catch(() => toast("Mix & hear could not play these sounds."));
   };
-  const toggleSel = (id: number) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x.slice(-1), id]));
+  const stopMine = () => {
+    player.stop();
+    setPlayingRec(null);
+  };
+  const busy = r.on || r.starting;
   const playing = sp.playingId === s.id;
+  // A new line (never recorded) must be played to the end once before the student records it.
+  const mustListen = !!s.audio && !s.attempts && !counts[s.id] && !heard[s.id];
 
   return (
     <div className="practice">
-      <div className="slist" role="list" aria-label="Sentences">
-        {L.sentences.map((x, i) => (
-          <button key={x.id} className={i === idx ? "on" : ""} onClick={() => !r.on && setIdx(i)} disabled={r.on && i !== idx}>
-            <span className="n">{x.ord}</span>
-            <span>
-              {x.speaker && <strong style={{ color: "var(--lapis)" }}>{x.speaker}: </strong>}
-              {x.text.replace(/\{\s*name\s*\}/gi, "(your name)")}
-            </span>
-            {!!counts[x.id] && <span className="att">{counts[x.id]} ✓</span>}
-          </button>
-        ))}
-      </div>
+      <LineList L={L} on={idx} counts={counts} locked={r.on} pick={setIdx} />
       <div className="stack">
         {!micChecked && !preview && (
           <Banner kind="info" icon="mic">
@@ -344,38 +369,49 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
           {s.speaker && <div className="speaker">Speaker {s.speaker}</div>}
           <SentenceText
             text={s.text}
-            now={playing ? sp.now : -1}
+            now={sp.nowFor(s)}
             check={check?.status === "done" ? check.words : null}
-            onWord={check?.status === "done" && s.audio ? (i) => sp.playWord(s, i) : undefined}
+            onWord={sp.canTap(s) && !busy ? (i) => sp.playWord(s, i) : undefined}
           />
+          {sp.canTap(s) && <p className="tap-hint">Tap any word to hear it.</p>}
           <div className="controls">
             {s.audio && (
               <>
                 {!playing ? (
-                  <Button kind="blue" size="big" icon="play" onClick={() => { activity?.busy(); sp.play(s); }} disabled={r.on}>
+                  <Button kind="blue" size="big" icon="play" onClick={() => { activity?.busy(); sp.play(s, (done) => done && setHeard((h) => ({ ...h, [s.id]: true }))); }} disabled={busy}>
                     Play
                   </Button>
                 ) : (
-                  <>
-                    <Button size="big" icon={sp.paused ? "play" : "pause"} onClick={sp.pause}>
-                      {sp.paused ? "Resume" : "Pause"}
-                    </Button>
-                    <Button size="big" icon="stop" onClick={sp.stop}>
-                      Stop
-                    </Button>
-                  </>
+                  <Button kind="blue" size="big" icon="stop" onClick={sp.stop}>
+                    Stop
+                  </Button>
                 )}
               </>
             )}
-            <Button kind={"rec" + (r.on ? " on" : "")} size="big" icon={r.on ? "stop" : "mic"} onClick={record} disabled={check?.status === "queued"}>
+            <Button kind={"rec" + (r.on ? " on" : "")} size="big" icon={r.on ? "stop" : "mic"} onClick={record} disabled={r.starting || (!r.on && (mustListen || check?.status === "queued"))}>
               {r.on ? "Stop" : "Record"}
             </Button>
             {r.on && (
               <>
                 <Countdown left={r.left} elapsed={r.elapsed} />
-                <Button kind="ghost" onClick={r.cancel}>
+                <Button kind="ghost" onClick={() => r.cancel().then(loadAttempts)}>
                   Cancel
                 </Button>
+              </>
+            )}
+            {latest && !busy && (
+              <>
+                {playingRec === "mine" ? (
+                  <Button size="big" icon="stop" onClick={stopMine}>Stop</Button>
+                ) : (
+                  <Button size="big" icon="headphones" onClick={() => playMine(latest)}>Play mine</Button>
+                )}
+                {s.audio &&
+                  (playingRec === "mix" ? (
+                    <Button size="big" icon="stop" onClick={stopMine}>Stop</Button>
+                  ) : (
+                    <Button size="big" icon="compare" onClick={() => mix(latest)}>Mix &amp; hear</Button>
+                  ))}
               </>
             )}
             <span className="grow" />
@@ -385,6 +421,7 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
             </Button>
           </div>
         </div>
+        {mustListen && <Banner kind="info" icon="headphones">Press Play and listen to this line once. Then you can record it.</Banner>}
         {r.err && <Banner kind="error" icon="mic">{r.err} <a href="#/mic">Microphone check</a></Banner>}
         {uploadErr && <Banner kind="warn">{uploadErr}</Banner>}
         {check?.status === "queued" && <Spinner label={check.ahead ? `Checking… ${check.ahead} ahead of you` : "Checking…"} />}
@@ -395,44 +432,111 @@ function Practice({ L, preview, activity, micChecked }: { L: LessonView; preview
               <Help k="no_speech" /> Your recording is saved.
             </Banner>
           ) : null)}
-        {!preview && (
-          <div className="panel">
-            <div className="row" style={{ marginBottom: 8 }}>
-              <h3 className="grow" style={{ margin: 0 }}>
-                My attempts
-              </h3>
-              <Button size="small" icon="compare" disabled={sel.length !== 2} onClick={compare}>
-                Compare the two chosen
-              </Button>
-            </div>
-            {attempts.length ? (
-              <div className="attempts">
-                {attempts.map((a) => (
-                  <div key={a.id} className={"attempt" + (sel.includes(a.id) ? " sel" : "")}>
-                    <label className="checkbox">
-                      <input type="checkbox" checked={sel.includes(a.id)} onChange={() => toggleSel(a.id)} aria-label={`Choose attempt ${a.attempt_no}`} />
-                    </label>
-                    <strong>Attempt {a.attempt_no}</strong>
-                    <span className="small muted">{when(a.started_at)}</span>
-                    <span className="grow" />
-                    {playingRec === a.id ? (
-                      <Button size="small" icon="stop" onClick={() => { player.stop(); setPlayingRec(null); }}>
-                        Stop
-                      </Button>
-                    ) : (
-                      <Button size="small" icon="play" onClick={() => playMine(a)}>
-                        Play mine
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted small">No attempts yet for this sentence.</p>
-            )}
-          </div>
-        )}
+        {!preview && <Recordings key={s.id} L={L} s={s} title="My practice recordings of this line" empty="No practice recordings of this line yet." attempts={attempts} disabled={busy} activity={activity} stopLine={sp.stop} />}
       </div>
+    </div>
+  );
+}
+
+// ---------------- the lists shared by practice, role-play and revise ----------------
+
+/** A whole round may run this many times the normal limit (same number as the server). */
+const ROUND_CAP_FACTOR = 5;
+
+function LineList({ L, on, counts, locked, label, pick }: { L: LessonView; on: number; counts: Record<number, number>; locked?: boolean; label?: (x: Sent, i: number) => string; pick: (i: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // keep the current line in view when a round moves on by itself (the page itself does not scroll)
+  useEffect(() => {
+    const el = box.current;
+    const b = el?.querySelector("button.on");
+    if (!el || !b || !locked) return;
+    el.scrollTop += b.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3;
+  }, [on, locked]);
+  return (
+    <div className="slist" role="list" aria-label="Sentences" ref={box}>
+      {L.sentences.map((x, i) => (
+        <button key={x.id} className={i === on ? "on" : ""} onClick={() => !locked && pick(i)} disabled={locked && i !== on}>
+          <span className="n">{x.ord}</span>
+          <span>
+            {x.speaker && <strong style={{ color: "var(--lapis)" }}>{x.speaker}: </strong>}
+            {label ? label(x, i) : x.text.replace(/\{\s*name\s*\}/gi, "(your name)")}
+          </span>
+          {!!counts[x.id] && <span className="att">{counts[x.id]} ✓</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A recording's length, to the second: "45 s" or "2 min 30 s". */
+function length(ms: number) {
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** A list of recordings (of one line, or of whole rounds): play each, or compare two. Give it a `key`. */
+function Recordings({ L, s, title, empty, attempts, disabled, activity, stopLine }: { L: LessonView; s?: Sent; title: string; empty: string; attempts: Attempt[]; disabled: boolean; activity: LessonActivity | null; stopLine: () => void }) {
+  const [playingTry, setPlayingTry] = useState<number | null>(null);
+  const [sel, setSel] = useState<number[]>([]); // the two tries chosen to compare
+  /** Play one try; `next` runs only if it was heard to the end. */
+  const playTry = (a: Attempt, part: "practice" | "compare", next?: () => void) => {
+    if (!a.audio) return;
+    stopLine();
+    activity?.busy();
+    setPlayingTry(a.id);
+    player
+      .play({
+        url: a.audio,
+        track: { version_id: L.version_id, sentence_id: s?.id, media_kind: "own_recording", recording_id: a.id, part },
+        onEnd: (done) => {
+          setPlayingTry(null);
+          if (done) next?.();
+        },
+      })
+      .catch(() => setPlayingTry(null));
+  };
+  const compare = () => {
+    const [a, b] = attempts.filter((x) => sel.includes(x.id)).sort((x, y) => x.attempt_no - y.attempt_no);
+    if (a && b) playTry(a, "compare", () => playTry(b, "compare"));
+  };
+  const toggleSel = (id: number) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x.slice(-1), id]));
+  return (
+    <div className="panel">
+      <div className="row" style={{ marginBottom: 8 }}>
+        <h3 className="grow" style={{ margin: 0 }}>
+          {title}
+        </h3>
+        <Button size="small" icon="compare" disabled={sel.length !== 2 || disabled} onClick={compare}>
+          Compare the two chosen
+        </Button>
+      </div>
+      {attempts.length ? (
+        <div className="attempts">
+          {attempts.map((a) => (
+            <div key={a.id} className={"attempt" + (sel.includes(a.id) ? " sel" : "")}>
+              <label className="checkbox">
+                <input type="checkbox" checked={sel.includes(a.id)} onChange={() => toggleSel(a.id)} aria-label={`Choose attempt ${a.attempt_no}`} />
+              </label>
+              <strong>Attempt {a.attempt_no}</strong>
+              <span className="small muted">
+                {when(a.started_at)}, {length(a.duration_ms)}
+              </span>
+              <span className="grow" />
+              {playingTry === a.id ? (
+                <Button size="small" icon="stop" onClick={() => player.stop()}>
+                  Stop
+                </Button>
+              ) : (
+                <Button size="small" icon="play" onClick={() => playTry(a, "practice")} disabled={disabled || !a.audio}>
+                  Play
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="muted small">{empty}</p>
+      )}
     </div>
   );
 }
@@ -481,7 +585,7 @@ function ListenAll({ L, activity }: { L: LessonView; activity: LessonActivity | 
         {L.sentences.map((s, i) => (
           <div key={s.id} className="sentence-card" style={{ padding: "12px 18px", borderColor: cur === i ? "var(--green)" : undefined, background: s.speaker === "B" ? "#f7faf8" : undefined, marginLeft: s.speaker === "B" ? 40 : 0, marginRight: s.speaker === "A" ? 40 : 0 }}>
             <div className="speaker small">{s.speaker === "B" ? "Speaker B" : "Speaker A"}</div>
-            <SentenceText small text={s.text} now={cur === i ? sp.now : -1} />
+            <SentenceText small text={s.text} now={sp.nowFor(s)} onWord={sp.canTap(s) ? (w) => { stop(); sp.playWord(s, w); } : undefined} />
           </div>
         ))}
       </div>
@@ -497,43 +601,69 @@ function RolePlay({ L, revise, preview, activity }: { L: LessonView; revise: boo
   const [shown, setShown] = useState<Record<number, boolean>>({});
   const [finished, setFinished] = useState(false);
   const sp = useSentencePlayer(L.version_id, revise ? "revise" : "roleplay");
-  const r = useRecording(L.max_recording_s);
+  const r = useRecording(L.max_recording_s * ROUND_CAP_FACTOR); // one recording for the whole round
   const [saving, setSaving] = useState(0);
   const toast = useToast();
   const part = revise ? "revise" : "roleplay";
   const s = L.sentences[i];
   const mine = s && s.speaker === side;
+  const inRound = !!side && !finished;
+  const [look, setLook] = useState(0); // the line chosen in the list between rounds
+  const at = inRound ? i : look;
+  const [rounds, setRounds] = useState<Attempt[]>([]);
+
+  useEffect(() => {
+    if (preview) return;
+    let old = false;
+    api.get<Attempt[]>("/api/my/recordings", { lesson_id: L.lesson_id }).then((a) => {
+      if (!old) setRounds(a.filter((x) => x.part === part && !x.sentence_id && x.version_id === L.version_id));
+    });
+    return () => {
+      old = true;
+    };
+  }, [saving]);
 
   useEffect(() => {
     if (!side || finished || !s) return;
     activity?.busy();
-    if (!mine) {
-      sp.play(s, (done) => done && setTimeout(() => next(), 350));
-    } else {
-      r.start(() => toast("The 3-minute limit was reached."));
-    }
+    if (!mine) sp.play(s, (done) => done && setTimeout(() => next(), 350));
   }, [side, i, finished]);
+
+  /** Stop the microphone and save the round as one recording. */
+  const saveRound = async () => {
+    const res = await r.stop();
+    activity?.busy();
+    if (!res || preview) return;
+    setSaving((n) => n + 1);
+    uploadRecording({ client_uuid: uuid(), version_id: L.version_id, part, kind: "audio", outcome: "success", duration_ms: res.durationMs, started_at: res.startedAt, ended_at: res.endedAt }, res.blob)
+      .catch((e) => toast(e.message))
+      .finally(() => setSaving((n) => n - 1));
+  };
 
   const next = () => {
     if (i + 1 >= L.sentences.length) {
+      setLook(i); // stay on the line the round ended at
       setFinished(true);
+      saveRound();
       event("part_complete", L.version_id, { part, side });
     } else setI(i + 1);
   };
 
-  const done = async () => {
-    const res = await r.stop();
-    activity?.busy();
-    if (res && !preview) {
-      setSaving((n) => n + 1);
-      uploadRecording({ client_uuid: uuid(), version_id: L.version_id, sentence_id: s.id, part, kind: "audio", outcome: "success", duration_ms: res.durationMs, started_at: res.startedAt, ended_at: res.endedAt }, res.blob)
-        .catch((e) => toast(e.message))
-        .finally(() => setSaving((n) => n - 1));
-    }
-    next();
+  /** At the time limit the round ends and what was said is saved. */
+  const atLimit = () => {
+    saveRound(); // must come first: it takes the recording before the recorder stops itself
+    sp.stop();
+    setSide(null);
+    toast("The time limit was reached. The round was saved.");
   };
 
-  const begin = (x: "A" | "B") => {
+  const begin = async (x: "A" | "B") => {
+    sp.stop();
+    // the microphone is on before the first line, so no word is lost; the app's voice is recorded too
+    const ok = await r.start(atLimit, true);
+    if (ok !== true && !preview) {
+      uploadRecording({ client_uuid: uuid(), version_id: L.version_id, part, outcome: "failed", fail_reason: ok, duration_ms: 0 }, null).catch(() => {});
+    }
     setI(0);
     setShown({});
     setFinished(false);
@@ -542,50 +672,59 @@ function RolePlay({ L, revise, preview, activity }: { L: LessonView; revise: boo
   };
   const quit = () => {
     sp.stop();
-    r.cancel();
+    saveRound();
+    setLook(i);
     setSide(null);
   };
 
-  if (!side)
-    return (
-      <div className="panel stack" style={{ maxWidth: 640 }}>
+  // In Revise the list must not give the lines away: only the hint shows until the round is over.
+  const label = (x: Sent, n: number) => {
+    const hide = revise && !(side && finished) && (!side || x.speaker === side) && !(side && shown[n]);
+    if (hide) return x.hint ? `${x.hint} …` : "…";
+    return x.text.replace(/\{\s*name\s*\}/gi, "(your name)");
+  };
+
+  const body = !side ? (
+      <div className="panel stack">
         <Help k={revise ? "revise" : "roleplay"} />
         <h2>Which side will you speak?</h2>
+        {r.starting && <Spinner label="Getting the microphone ready…" />}
+        {r.err && <Banner kind="error">{r.err}</Banner>}
         <div className="row">
-          <Button kind="primary" size="big" onClick={() => begin("A")}>
+          <Button kind="primary" size="big" onClick={() => begin("A")} disabled={r.starting}>
             I am speaker A
           </Button>
-          <Button kind="primary" size="big" onClick={() => begin("B")}>
+          <Button kind="primary" size="big" onClick={() => begin("B")} disabled={r.starting}>
             I am speaker B
           </Button>
         </div>
       </div>
-    );
-
-  if (finished)
-    return (
-      <div className="panel stack" style={{ maxWidth: 640 }}>
+  ) : finished ? (
+      <div className="panel stack">
         <h2>
           <Icon name="check" /> Round finished
         </h2>
-        {saving > 0 && <Spinner label="Saving your recordings…" />}
+        {saving > 0 && <Spinner label="Saving your recording…" />}
         <p>Now swap sides: speak the other person's lines.</p>
         <div className="row">
-          <Button kind="primary" size="big" icon="swap" onClick={() => begin(side === "A" ? "B" : "A")}>
+          <Button kind="primary" size="big" icon="swap" onClick={() => begin(side === "A" ? "B" : "A")} disabled={r.starting}>
             Swap to speaker {side === "A" ? "B" : "A"}
           </Button>
           <Button onClick={() => setSide(null)}>Done</Button>
         </div>
       </div>
-    );
-
-  return (
+  ) : (
     <div className="stack">
       <div className="row">
         <span className="tag blue">You are speaker {side}</span>
         <span className="muted small">
           Line {i + 1} of {L.sentences.length}
         </span>
+        {r.on && (
+          <span className="tag grey">
+            Recording <Countdown left={r.left} elapsed={r.elapsed} />
+          </span>
+        )}
         <span className="grow" />
         <Button icon="x" onClick={quit}>
           Stop the round
@@ -610,18 +749,14 @@ function RolePlay({ L, revise, preview, activity }: { L: LessonView; revise: boo
         <div className="controls">
           {mine ? (
             <>
-              <Button kind="rec on" size="big" icon="stop" onClick={done} disabled={!r.on}>
+              <Button kind="rec on" size="big" icon="check" onClick={next}>
                 I have said it
               </Button>
-              {r.on && <Countdown left={r.left} elapsed={r.elapsed} />}
               {revise && !shown[i] && (
                 <Button icon="eye" onClick={() => setShown({ ...shown, [i]: true })}>
                   Show line
                 </Button>
               )}
-              <Button kind="ghost" onClick={() => { r.cancel(); next(); }}>
-                Skip
-              </Button>
             </>
           ) : (
             <span className="row muted">
@@ -631,6 +766,30 @@ function RolePlay({ L, revise, preview, activity }: { L: LessonView; revise: boo
         </div>
       </div>
       {r.err && <Banner kind="error">{r.err}</Banner>}
+    </div>
+  );
+
+  return (
+    <div className="practice rolep">
+      <LineList L={L} on={at} counts={{}} locked={inRound} label={label} pick={(n) => { sp.stop(); player.stop(); setLook(n); }} />
+      <div className="stack">
+        {body}
+        {!preview && (
+          <>
+            <Recordings
+              key={String(inRound)}
+              L={L}
+              title={revise ? "My revise rounds" : "My role-play rounds"}
+              empty="No rounds recorded yet."
+              attempts={rounds}
+              disabled={inRound}
+              activity={activity}
+              stopLine={sp.stop}
+            />
+            {inRound && <p className="muted small">You can play your recordings when the round is over, or after you press "Stop the round".</p>}
+          </>
+        )}
+      </div>
     </div>
   );
 }

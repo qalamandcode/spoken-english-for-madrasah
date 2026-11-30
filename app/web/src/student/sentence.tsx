@@ -42,6 +42,9 @@ export function SentenceText(p: {
             <span
               className={cls}
               onClick={p.onWord ? () => p.onWord!(i) : undefined}
+              role={p.onWord ? "button" : undefined}
+              tabIndex={p.onWord ? 0 : undefined}
+              onKeyDown={p.onWord ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), p.onWord!(i)) : undefined}
               title={st === "unclear" ? "Not clear" : st === "not_heard" ? "Not heard" : undefined}
             >
               {w === "{NAME}" ? "(your name)" : w}
@@ -72,9 +75,12 @@ export function useSentencePlayer(versionId: number | undefined, part: string) {
   const [now, setNow] = useState(-1);
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
+  const [tapped, setTapped] = useState<{ id: number; i: number } | null>(null);
   useEffect(() => () => player.stop(), []);
   const play = (s: Sent, onEnd?: (completed: boolean) => void) => {
     if (!s.audio) return Promise.resolve();
+    player.stop();
+    setTapped(null);
     setPlayingId(s.id);
     setPaused(false);
     return player
@@ -100,8 +106,17 @@ export function useSentencePlayer(versionId: number | undefined, part: string) {
     if (!s.audio || !s.word_times?.[i]) return;
     const base = s.start_ms || 0;
     const [, a, b] = s.word_times[i];
-    player.play({ url: s.audio, startMs: base + Math.max(0, a - 60), endMs: base + b + 120, track: { version_id: versionId, sentence_id: s.id, part: "word" } }).catch(() => {});
+    player.stop(); // ends whatever is playing, so its buttons reset
+    const mark = { id: s.id, i };
+    setTapped(mark);
+    const clear = () => setTapped((t) => (t === mark ? null : t));
+    player
+      .play({ url: s.audio, startMs: base + Math.max(0, a - 60), endMs: base + b + 120, onEnd: clear, track: { version_id: versionId, sentence_id: s.id, part: "word" } })
+      .catch(clear);
   };
+  const canTap = (s: Sent) => !!s.audio && !!s.word_times?.length;
+  /** The word to light up in this sentence right now. */
+  const nowFor = (s: Sent) => (tapped?.id === s.id ? tapped.i : playingId === s.id ? now : -1);
   const pause = () => {
     if (player.paused) {
       player.resume();
@@ -113,8 +128,9 @@ export function useSentencePlayer(versionId: number | undefined, part: string) {
   };
   const stop = () => {
     player.stop();
+    setTapped(null);
     setPlayingId(null);
     setPaused(false);
   };
-  return { now, playingId, paused, play, playWord, pause, stop };
+  return { now, nowFor, canTap, playingId, paused, play, playWord, pause, stop };
 }

@@ -47,7 +47,7 @@ HELP_EN = {
     "listen": "Listen to the whole conversation. Follow the words as they light up.",
     "video": "Record yourself, watch without sound, write notes, listen with eyes closed, then record again.",
     "feedback": "Your teacher's comments are here. You can reply, and record the sentence again.",
-    "recordings": "All your recordings. Play, compare two, export, or delete (your teacher can bring it back).",
+    "recordings": "All your recordings. Play them, compare two, or export.",
     "voice": "Choose the instructor's voice. The Arabic voice says Arabic words properly.",
 }
 

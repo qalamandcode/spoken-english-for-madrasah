@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import { go } from "../App";
-import { Banner, Button, Field, Loading, Modal, useAction, useLoad, useToast } from "../ui";
+import { go, useMe } from "../App";
+import { Banner, Button, Confirm, Field, Loading, Modal, useAction, useLoad, useToast } from "../ui";
 
 const TYPE: Record<string, string> = { practice: "Sentences", conversation: "Conversation", video_review: "Video review" };
 const SRC: Record<string, string> = { tts: "George voice", mp3: "Teacher MP3", none: "Text only" };
@@ -14,7 +14,19 @@ export function LessonList() {
   const [cat, setCat] = useState<any | "new" | null>(null);
   const a = useAction();
   const toast = useToast();
-  const act = (url: string, msg: string) =>
+  const { me } = useMe();
+  const admin = me?.kind === "staff" && me.role === "admin";
+  const [del, setDel] = useState<{ url: string; what: string; name: string } | null>(null);
+  const remove = (d: { url: string; what: string }) => {
+    setDel(null);
+    a.run(async () => {
+      await api.del(d.url);
+      toast(`${d.what} deleted`);
+      s.reload();
+      cats.reload();
+    });
+  };
+  const act =(url: string, msg: string) =>
     a.run(async () => {
       const r = await api.post(url);
       toast(msg);
@@ -55,6 +67,11 @@ export function LessonList() {
                     <Button size="small" kind="ghost" icon="edit" onClick={() => setCat(c)}>
                       Rename
                     </Button>
+                    {admin && !(groups[c.name] || []).length && (
+                      <Button size="small" kind="danger" icon="trash" onClick={() => setDel({ url: `/api/admin/categories/${c.id}`, what: "Category", name: c.name })}>
+                        Delete
+                      </Button>
+                    )}
                   </div>
                   {(groups[c.name] || []).length ? (
                     <table className="t">
@@ -73,7 +90,7 @@ export function LessonList() {
                               {l.status === "archived" && <span className="tag grey">archived</span>}{" "}
                               {!!l.has_unpublished_changes && <span className="tag blue">changes not published</span>}
                             </td>
-                            <td style={{ width: 330 }}>
+                            <td style={{ width: admin ? 390 : 330 }}>
                               <div className="row" style={{ justifyContent: "flex-end" }}>
                                 <Button size="small" icon="edit" onClick={() => go(`lessons/${l.id}`)}>
                                   Edit
@@ -86,6 +103,9 @@ export function LessonList() {
                                   <Button size="small" icon="restore" aria-label="Unarchive" title="Bring back" onClick={() => act(`/api/staff/lessons/${l.id}/unarchive`, "Lesson brought back")} />
                                 ) : (
                                   <Button size="small" icon="archive" aria-label="Archive" title="Archive" onClick={() => act(`/api/staff/lessons/${l.id}/archive`, "Lesson archived")} />
+                                )}
+                                {admin && (
+                                  <Button size="small" kind="danger" icon="trash" aria-label="Delete" title="Delete" onClick={() => setDel({ url: `/api/admin/lessons/${l.id}`, what: "Lesson", name: l.title })} />
                                 )}
                               </div>
                             </td>
@@ -104,6 +124,16 @@ export function LessonList() {
           );
         }}
       </Loading>
+      {del && (
+        <Confirm
+          title={`Delete ${del.what.toLowerCase()}`}
+          message={<>Delete <strong>{del.name}</strong> permanently? This cannot be undone.</>}
+          yes="Delete"
+          danger
+          onYes={() => remove(del)}
+          onNo={() => setDel(null)}
+        />
+      )}
       {imp && <ImportLessons onClose={() => { setImp(false); s.reload(); cats.reload(); }} />}
       {cat && <CategoryForm c={cat === "new" ? null : cat} onClose={() => setCat(null)} onSaved={() => { setCat(null); cats.reload(); s.reload(); }} />}
     </>

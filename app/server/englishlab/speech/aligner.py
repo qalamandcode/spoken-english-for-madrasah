@@ -18,9 +18,9 @@ from dataclasses import dataclass
 import jellyfish
 from rapidfuzz.fuzz import ratio
 
-ALIGNER_VERSION = "1.0"
+ALIGNER_VERSION = "1.1"
 
-PROB_OK = 0.60          # default; the admin setting `prob_ok` overrides it
+PROB_OK = 0.45          # default; the admin setting `prob_ok` overrides it
 NEAR_OK = 85
 NEAR_UNCLEAR = 70
 NAME_SLOT_MAX = 3

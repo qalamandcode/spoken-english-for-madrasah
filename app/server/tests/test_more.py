@@ -7,7 +7,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from englishlab import db, engine, recordings
+from englishlab import config, db, engine, recordings
 from conftest import FAKE_WORDS, hw
 from test_flow import login_staff, login_student, make_lesson, setup_admin, wav_bytes
 
@@ -94,7 +94,6 @@ def test_students_cannot_see_each_other(app_client):
     login_student(c, "Bilal Khan", "2009-01-02")
     assert c.get(f"/api/recordings/{rid}").status_code == 404
     assert c.get(f"/api/media/recording/{rid}").status_code == 404
-    assert c.post(f"/api/my/recordings/{rid}/archive").status_code == 404
     assert c.get("/api/my/recordings").json() == []
     # the same upload id from another student is refused
     assert c.post("/api/recordings", data={"meta": json.dumps(meta)}, files={"file": ("a.webm", wav_bytes())}).status_code == 409
@@ -239,3 +238,47 @@ def test_mp3_lesson_with_george_voices_too(app_client):
     assert c.get(v["sentences"][0]["audio"]).status_code == 200
     c.put("/api/me/prefs", json={"voice_pref": "silma"})                         # not made yet: falls back
     assert c.get(f"/api/lessons/{lid}").json()["sentences"][0]["voice_used"] == "kokoro"
+
+
+def test_delete_lesson_and_category(app_client):
+    c = app_client
+    admin = setup_admin(c)
+    c.post("/api/staff/students", json={"full_name": "Yusuf Ali", "dob": "2008-05-01", "madrasa": "J"})
+    teacher = c.post("/api/admin/staff", json={"display_name": "T", "role": "teacher", "pin": "4321"}).json()["id"]
+    used, unused = make_lesson(c)["lesson_id"], make_lesson(c)["lesson_id"]
+    c.post(f"/api/staff/lessons/{used}/make-audio")
+    engine.run_jobs_now()
+    assert c.post(f"/api/staff/lessons/{used}/publish").status_code == 200
+    c.post(f"/api/staff/lessons/{unused}/make-audio")
+    engine.run_jobs_now()
+    c.put(f"/api/staff/autosave/{unused}", json={"payload": {"title": "old"}})
+    copy = c.post(f"/api/staff/lessons/{unused}/duplicate").json()["lesson_id"]
+    folder = Path(config.CFG.data_root) / "Content" / f"Lesson_{unused:06d}"
+    assert folder.exists()
+    cat = db.scalar("SELECT category_id FROM lesson WHERE id = :i", i=used)
+
+    login_student(c, "Yusuf Ali", "2008-05-01")
+    view = c.get(f"/api/lessons/{used}").json()
+    c.post("/api/activity/session", json={"event_uuid": str(uuid.uuid4()), "version_id": view["version_id"]})
+    assert c.delete(f"/api/admin/lessons/{unused}").status_code in (401, 403)
+    login_staff(c, teacher, "4321")
+    assert c.delete(f"/api/admin/lessons/{unused}").status_code in (401, 403)
+    assert c.delete(f"/api/admin/categories/{cat}").status_code in (401, 403)
+
+    login_staff(c, admin)
+    assert c.delete(f"/api/admin/lessons/{used}").status_code == 409          # a student opened it
+    c.post(f"/api/staff/lessons/{used}/archive")
+    assert c.delete(f"/api/admin/lessons/{used}").status_code == 409          # archived is still used
+    r = c.delete(f"/api/admin/lessons/{unused}")
+    assert r.status_code == 200, r.text
+    assert not folder.exists()
+    assert c.get(f"/api/staff/lessons/{unused}").status_code == 404
+    assert db.scalar("SELECT COUNT(*) FROM lesson_autosave") == 0
+    assert db.scalar("SELECT duplicated_from FROM lesson WHERE id = :i", i=copy) is None
+    assert db.scalar("SELECT COUNT(*) FROM job WHERE target_id NOT IN (SELECT id FROM sentence) "
+                     "AND kind != 'vocab_audio'") == 0
+    assert c.delete(f"/api/admin/categories/{cat}").status_code == 409
+    assert c.delete(f"/api/admin/lessons/{copy}").status_code == 200
+    empty = c.post("/api/staff/categories", json={"name": "Empty"}).json()["id"]
+    assert c.delete(f"/api/admin/categories/{empty}").status_code == 200
+    assert c.delete(f"/api/admin/categories/{empty}").status_code == 404

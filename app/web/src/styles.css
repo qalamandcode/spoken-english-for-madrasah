@@ -206,8 +206,6 @@ table.t td.num, table.t th.num { text-align: right; font-variant-numeric: tabula
 .pick { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; margin: 10px 0; }
 .pick button { text-align: left; border: 1px solid var(--line); background: #fff; padding: 10px 14px; border-radius: 9px; cursor: pointer; min-height: 52px; }
 .pick button.on, .pick button:hover { border-color: var(--green); background: var(--green-soft); }
-.dob { display: grid; grid-template-columns: 1fr 1.4fr 1.2fr; gap: 8px; }
-.dob select { min-height: 56px; font-size: 19px; }
 .pin { font-size: 28px; letter-spacing: .4em; text-align: center; }
 
 /* ---------- editor ---------- */

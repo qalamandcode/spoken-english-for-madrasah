@@ -5,14 +5,17 @@ Run on the development PC after `npm run build` in app/web:
 
 Contents: server code with the built frontend, models (Whisper base.en, Kokoro), the SILMA
 worker files, uv.exe, the deploy scripts, the guide, the licence and the fonts. Also writes
-dist/SpokenEnglishForMadrasah-<version>.zip for the Releases page.
-Not included: data, config.json, certificates, server logs, the SILMA reference voice,
+two zips: dist/SpokenEnglishForMadrasah-<version>.zip for the Releases page (no lessons),
+and ...-with-lessons.zip for the school. The folder and the second zip carry the published
+lessons of this PC (lessons-pack); a new install loads them. Never publish those two.
+Not included: students, staff, recordings, activity, settings, config.json, certificates, server logs, the SILMA reference voice,
 .venv and caches. Every install starts empty and makes its own.
 """
 from __future__ import annotations
 
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -63,7 +66,7 @@ def main() -> int:
     for f in ("LICENSE", "THIRD_PARTY.md"):
         shutil.copy2(ROOT / f, OUT / f)
     copy_tree(ROOT / "assets" / "fonts", OUT / "assets" / "fonts")
-    for t in ("students.csv", "lessons.xlsx", "IMPORT_GUIDE.md"):
+    for t in ("students.csv", "students.xlsx", "lessons.xlsx", "IMPORT_GUIDE.md"):
         src = ROOT / "import-templates" / t
         if src.exists():
             (OUT / "import-templates").mkdir(exist_ok=True)
@@ -71,8 +74,16 @@ def main() -> int:
     size = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     print(f"Package ready: {OUT}  ({size / 1e6:.0f} MB)")
     version = re.search(r'^version = "([^"]+)"', (APP / "server" / "pyproject.toml").read_text(), re.M).group(1)
-    zip_path = shutil.make_archive(str(OUT.parent / f"SpokenEnglishForMadrasah-{version}"), "zip", OUT.parent, OUT.name)
-    print(f"Zip ready: {zip_path}  ({Path(zip_path).stat().st_size / 1e6:.0f} MB)")
+    name = str(OUT.parent / f"SpokenEnglishForMadrasah-{version}")
+
+    def zip_to(base: str) -> None:
+        z = shutil.make_archive(base, "zip", OUT.parent, OUT.name)
+        print(f"Zip ready: {z}  ({Path(z).stat().st_size / 1e6:.0f} MB)")
+
+    zip_to(name)                     # public release: made before the lessons go in
+    subprocess.run([str(APP / "tools" / "uv.exe"), "run", "--frozen", "--directory", str(APP / "server"),
+                    "python", "-m", "englishlab.lesson_pack", "export", str(OUT / "lessons-pack")], check=True)
+    zip_to(name + "-with-lessons")
     print("Copy this whole folder to the server PC (for example to C:\\EnglishLab), then run")
     print("deploy\\1-install-server.bat as administrator.")
     return 0
